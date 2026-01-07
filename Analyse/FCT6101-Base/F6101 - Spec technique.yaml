@@ -1,0 +1,186 @@
+excel_processing:
+  input_format: xlsx
+  library: excellize
+  
+  configuration:
+    format: toml
+    required: true
+    encoding: utf-8
+    validation:
+      malformed: error
+      unknown_sections: error
+      unknown_parameters: error
+    
+  description_section:
+    name: "[Description]"
+    required: true
+    note: "Les noms de colonnes sont mappés via cette section (flexibilité)"
+    fields:
+      project_code:
+        type: string
+        description: "Nom de la colonne contenant le code projet"
+      task_code:
+        type: string
+        description: "Nom de la colonne contenant le code tâche"
+      people_code:
+        type: string
+        description: "Nom de la colonne contenant le code personne"
+      score_date:
+        type: string
+        description: "Nom de la colonne contenant la date de pointage"
+        format: "JJ/MM/AAAA"
+        note: "Format français, date uniquement (pas d'heure)"
+        validation: "Dates invalides génèrent une erreur"
+      score_value:
+        type: float
+        description: "Nom de la colonne contenant la valeur du pointage"
+        unit: heures
+        range: [0.0, 24.0]
+        note: "Valeurs décimales autorisées, négatives interdites"
+      sheet_name:
+        type: string
+        optional: true
+        description: "Nom de la feuille Excel à traiter (si plusieurs feuilles)"
+        default: "Première feuille"
+
+  operations:
+    section_naming: "Noms uniques requis: [Operation_DeleteColumn], [Operation_DeleteProject], etc."
+    repeatable: true
+    order_sensitive: true
+    execution: sequential
+    chaining: "Les opérations sont chaînées (chaque opération voit les modifications précédentes)"
+    note: "Les opérations et contrôles s'exécutent dans l'ordre du fichier TOML"
+    
+    types:
+      delete_column:
+        parameter: column_names
+        type: list
+        separator: ","
+        description: "Liste de colonnes à supprimer (séparées par virgule)"
+        validation:
+          spaces_after_comma: allowed
+          duplicates: error
+        constraints:
+          - column_must_exist
+          - cannot_be_mandatory_column
+        note: "Les contraintes s'appliquent à chaque colonne de la liste"
+        mandatory_columns:
+          - project_code
+          - task_code
+          - people_code
+          - score_date
+          - score_value
+      
+      delete_project:
+        parameter: project_code_value
+        description: "Supprime toutes les lignes du projet spécifié"
+      
+      add_pivot_table:
+        parameter: sheet_name
+        validation:
+          max_length: 31
+          forbidden_chars: [":", "\\", "/", "?", "*", "[", "]"]
+          if_exists: "Ajouter suffixe numérique (_2, _3, etc.)"
+          truncate: "Tronquer à 29 caractères si suffixe nécessaire"
+        sub_parameters:
+          columns:
+            type: string
+            optional: true
+            description: "Colonne pour les colonnes du pivot"
+            note: "Chaîne vide équivaut à non défini"
+          lines:
+            type: string
+            optional: true
+            description: "Colonne pour les lignes du pivot"
+          values:
+            type: string
+            required: true
+            format: "<aggregation_type>:<column_name>"
+            parsing:
+              spaces_allowed: true
+              case_insensitive: true
+              missing_separator: error
+            aggregation_types:
+              - sum_of
+              - count
+            null_handling: "sum_of traite NULL/vides comme 0"
+        constraints:
+          - at_least_one_of: [columns, lines]
+          - values_column_must_be_numeric_for_sum_of
+
+  checks:
+    section_naming: "Noms uniques requis: [Check_AllowedPeople], [Check_ForbiddenWeekday], etc."
+    repeatable: true
+    order_sensitive: true
+    note: "Les contrôles s'exécutent dans l'ordre du fichier TOML (avec les opérations)"
+    error_handling:
+      behavior: "Collecte de toutes les erreurs"
+      output: "Console par défaut, option --log-file pour fichier log"
+      date_format: "JJ/MM/AAAA dans les messages d'erreur"
+    
+    types:
+      allowed_people:
+        parameters:
+          filter_on_project:
+            type: string
+            required: true
+            description: "Code du projet à contrôler"
+          allowed_people:
+            type: list
+            separator: ","
+            required: true
+            description: "Liste des codes personnes autorisées"
+            validation:
+              spaces_after_comma: allowed
+              duplicates: error
+              empty_list: error
+        error_format: "Ligne {line_number}: Projet {project_code}, Date {date}, Personne {people_code} non autorisée"
+      
+      forbiden_weekday:
+        parameter: weekday_list
+        type: list
+        separator: ","
+        values: [1, 2, 3, 4, 5, 6, 7]
+        description: "1=lundi, 7=dimanche"
+        validation:
+          out_of_range: error
+          duplicates: error
+        error_format: "Ligne {line_number}: Projet {project_code}, Date {date}, Personne {people_code} - Pointage sur jour interdit"
+      
+      max_workload_by_day:
+        parameter: max_hours
+        type: integer
+        range: [1, 24]
+        description: "Nombre maximum d'heures par personne et par jour"
+        aggregation: sum_by_person_and_date
+        date_matching: "Même jour calendaire (pas d'heure)"
+        error_format: "Ligne {line_number}: Projet {project_code}, Date {date}, Personne {people_code} - Dépassement de {max_hours}h"
+
+  output:
+    format: xlsx
+    default_suffix: "-out"
+    same_directory_as_input: true
+    read_only_directory: "Erreur explicite si répertoire en lecture seule"
+    if_exists: "Créer nom avec suffixe numérique (_2, _3, etc.)"
+    command_line_option: "-o"
+    path_support: "Chemin absolu, relatif, ou nom de fichier"
+    formatting: "Préservation du formatage Excel (couleurs, bordures, formules)"
+    extra_columns: "Colonnes non mentionnées dans [Description] sont conservées"
+    null_values: "Cellules vides dans colonnes obligatoires = erreur"
+    memory: "Chargement complet en mémoire (pas de limite de taille)"
+
+  command_line:
+    syntax: "admintools -c <config.toml> <input.xlsx> [-o <output.xlsx>] [--log-file <log.txt>]"
+    options:
+      config:
+        flag: "-c"
+        required: true
+        description: "Fichier de configuration TOML (encodage UTF-8)"
+      output:
+        flag: "-o"
+        required: false
+        description: "Fichier de sortie (défaut: <input>-out.xlsx)"
+      log_file:
+        flag: "--log-file"
+        required: false
+        description: "Fichier de log pour les erreurs (défaut: console)"

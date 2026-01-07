@@ -1,0 +1,44 @@
+# Configuration pour le traitement du fichier Excel de pointages
+
+[Description]
+project_code = "CODEPROJET"
+task_code = "CODETACHE"
+people_code = "CODEPERSONNE"
+score_date = "DATEPOINTAGE"
+score_value = "POINTAGE"
+sheet_name = "Feuille1"      # Optionnel : nom de la feuille à traiter
+
+# Opération 1 : Suppression de colonnes non utilisées
+[Operation_DeleteColumn]
+delete_column = "COMMENTAIRE, DESCRIPTION, NOTE" # Liste séparée par virgules
+
+# Opération 2 : Suppression d'un projet terminé
+[Operation_DeleteProject]
+delete_project = "PROJ_ARCHIVE"
+
+# Opération 3 : Création d'un tableau croisé par projet et personne
+[Operation_AddPivot1]
+add_pivot_table = "Synthese_Projet_Personne"
+columns = "CODEPROJET"
+lines = "CODEPERSONNE"
+values = "sum_of:POINTAGE"
+
+# Opération 4 : Création d'un tableau croisé par personne et date
+[Operation_AddPivot2]
+add_pivot_table = "Synthese_Personne_Date"
+columns = ""                               # Chaîne vide = non défini
+lines = "CODEPERSONNE"
+values = "sum_of:POINTAGE"
+
+# Contrôle 1 : Vérification des personnes autorisées sur un projet sensible
+[Check_AllowedPeople]
+filter_on_project = "PROJ_CONFIDENTIEL"
+allowed_people = "PERS001, PERS002, PERS005" # Espaces autorisés
+
+# Contrôle 2 : Interdiction de pointer le week-end
+[Check_ForbiddenWeekday]
+forbiden_weekday = "6,7"
+
+# Contrôle 3 : Limite de 10 heures par jour
+[Check_MaxWorkload]
+max_workload_by_day = 10

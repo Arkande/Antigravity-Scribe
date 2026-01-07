@@ -1,0 +1,29 @@
+# Rust
+target/
+src-tauri/target/
+**/*.rs.bk
+
+# Node
+node_modules/
+ui/node_modules/
+dist/
+ui/dist/
+.svelte-kit/
+build/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+
+# Logs
+*.log
+
+# App specific
+src-tauri/icons/icon.png # Generated valid icon, but maybe we want to track it? 
+# Wait, I want to track the fixed icons. So I won't ignore them unless they are truly temp.
+# actually, the user had issues with icons, so I definitely WANT to commit the working icons.
